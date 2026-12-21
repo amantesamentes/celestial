@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Celestial Theatre — interactive map</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0708">
+<meta name="description" content="Explore Celestial Theatre: an interactive journey through its rooms, auditorium and backstage spaces.">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#d9b56f;--wine:#5a0f1c;--bg:#0b0708;--txt:#ecdcc0}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--txt);font-family:'Cormorant Garamond',Georgia,serif;overflow:hidden}
+#view{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none;overscroll-behavior:none;transition:opacity .6s}
+#view.drag{cursor:grabbing}#view.out{opacity:0}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#world img{width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+#view::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.65))}
+.hs{position:absolute;transform:translate(-50%,-50%);background:none;border:0;color:var(--txt);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;font:inherit;z-index:3}
+.hs i{width:34px;height:34px;border-radius:50%;border:2px solid var(--gold);background:rgba(90,15,28,.55);box-shadow:0 0 18px var(--gold);animation:p 2.2s infinite;position:relative}
+.hs i::after{content:"✦";position:absolute;inset:0;display:grid;place-items:center;color:var(--gold);font-size:15px}
+.hs span{background:rgba(11,7,8,.8);border:1px solid rgba(217,181,111,.5);padding:2px 10px;border-radius:3px;font-size:17px;white-space:nowrap;opacity:.9}
+.hs:hover span{background:var(--wine)}
+@keyframes p{50%{transform:scale(1.18);box-shadow:0 0 30px var(--gold)}}
+#top{position:fixed;left:0;right:0;top:0;padding:16px 22px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;z-index:5;background:linear-gradient(rgba(0,0,0,.8),transparent);pointer-events:none}
+#top>*{pointer-events:auto}
+h1{font-size:15px;letter-spacing:.35em;text-transform:uppercase;color:var(--gold);font-weight:500}
+h2{font-size:34px;font-weight:600;line-height:1.1;margin-top:2px}
+#desc{font-style:italic;font-size:19px;max-width:430px;opacity:.85;margin-top:4px}
+.btn{background:rgba(11,7,8,.75);color:var(--gold);border:1px solid var(--gold);padding:8px 16px;font:inherit;font-size:18px;cursor:pointer;border-radius:3px}
+.btn:hover{background:var(--wine);color:#fff}
+#menu{position:fixed;left:18px;bottom:18px;z-index:5;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 36px)}
+#menu button{background:rgba(11,7,8,.78);color:var(--txt);border:1px solid rgba(217,181,111,.4);padding:5px 12px;font:inherit;font-size:16px;cursor:pointer;border-radius:3px}
+#menu button.on{background:var(--wine);border-color:var(--gold);color:#fff}
+#map{position:fixed;inset:0;z-index:8;background:rgba(5,3,4,.93);display:none;place-items:center;padding:20px}
+#map.show{display:grid}
+#mapbox{position:relative;max-width:min(1100px,100%);max-height:calc(100vh - 90px);aspect-ratio:3/2;height:calc(100vh - 90px);border:1px solid var(--gold)}
+#mapbox img{width:100%;height:100%;display:block;object-fit:contain}
+.dot{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;border:2px solid var(--gold);background:rgba(217,181,111,.25);cursor:pointer;animation:p 2.2s infinite}
+.dot:hover,.dot.on{background:var(--gold)}
+.dot b{position:absolute;top:26px;left:50%;transform:translateX(-50%);font-weight:500;font-size:15px;white-space:nowrap;background:rgba(0,0,0,.8);padding:1px 7px;border-radius:3px;opacity:0;pointer-events:none}
+.dot:hover b,.dot.on b{opacity:1}
+#close{position:absolute;top:16px;right:20px}
+#hint{position:fixed;right:20px;bottom:20px;z-index:5;font-size:16px;opacity:.65;font-style:italic;text-align:right}
+@media(max-width:640px){h2{font-size:24px}#desc{display:none}#hint{display:none}.hs span{font-size:14px}#menu{bottom:10px}}
+
+/* Responsive refinements */
+#menu{max-height:38vh;overflow-y:auto;overscroll-behavior:contain}
+#mapbox{width:min(1100px,100%);height:auto;aspect-ratio:3/2;max-height:calc(100dvh - 90px)}
+#mapbox img{object-fit:contain}
+@media(max-width:640px){
+  html,body{height:100%;height:100dvh}
+  #top{padding:calc(10px + env(safe-area-inset-top)) 12px 12px;align-items:flex-start}
+  h1{font-size:11px;letter-spacing:.22em}
+  h2{font-size:clamp(20px,6vw,27px);max-width:58vw}
+  #desc{display:none}
+  .btn{font-size:15px;padding:7px 10px}
+  #mapbtn{white-space:nowrap}
+  #menu{
+    left:0;right:0;bottom:0;max-width:100%;
+    max-height:none;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+    gap:7px;background:linear-gradient(transparent,rgba(0,0,0,.9) 18%);
+    scrollbar-width:thin; -webkit-overflow-scrolling:touch;
+  }
+  #menu button{flex:0 0 auto;font-size:14px;padding:7px 11px;white-space:nowrap}
+  #hint{display:none}
+  .hs{gap:3px}
+  .hs i{width:28px;height:28px}
+  .hs span{font-size:12px;padding:2px 7px;max-width:42vw;white-space:normal;text-align:center}
+  #map{padding:12px}
+  #mapbox{width:min(100%,calc((100dvh - 92px)*1.5));max-height:calc(100dvh - 92px)}
+  #close{top:8px;right:8px}
+  .dot{width:18px;height:18px}
+  .dot b{font-size:11px;top:21px}
+}
+@media(min-width:641px) and (max-width:900px){
+  #menu{max-width:calc(100% - 36px);max-height:30vh}
+  h2{font-size:29px}
+  #desc{font-size:16px;max-width:330px}
+}
+
+</style>
+</head>
+<body>
+<div id="view"><div id="world"><img id="img" alt=""><div id="hots"></div></div></div>
+<div id="top">
+  <div><h1>Celestial Theatre</h1><h2 id="title"></h2><p id="desc"></p></div>
+  <button class="btn" id="mapbtn">⌖ Theatre map</button>
+</div>
+<div id="menu"></div>
+<div id="hint">drag to look around · scroll / pinch to zoom · arrow keys to pan</div>
+<div id="map"><button class="btn" id="close">✕ Close</button><div id="mapbox"><img src="images/plan.webp" alt="Theatre floor plan"></div></div>
+
+<script>
+/* ===== SETTINGS: rooms, links between them (x,y in % of the image) and map dots =====
+   t = title, d = description, img = image path,
+   map = [x,y] position on the floor plan (pixels of the 1536x1024 plan image),
+   go = list of links: [target room id, x%, y%, label] */
+const ROOMS={
+ entrance:{t:"Main Entrance",d:"Lantern-lit steps, crimson banners and a red carpet leading into the theatre.",img:"images/entrance.webp",map:[593,690],
+  go:[["lobby",50,62,"Enter the Lobby"]]},
+ lobby:{t:"Grand Lobby",d:"Marble floors inlaid with a compass rose, velvet drapes and a sweeping staircase.",img:"images/lobby.webp",map:[593,575],
+  go:[["hall",68,52,"To the Auditorium"],["bar",90,72,"Lounge Bar"],["entrance",45,92,"Main Entrance"],["stairs",58,72,"Grand Staircase"]]},
+ stairs:{t:"Grand Staircase & Corridor",d:"A marble staircase climbs to the upper floors, while a candlelit gallery stretches away to the right.",img:"images/stairs.webp",map:[520,640],
+  go:[["upperlounge",32,52,"Up to the Upper Circle"],["greenroom",84,62,"Down the Corridor"],["lobby",55,90,"Back to the Lobby"]]},
+ hall:{t:"Auditorium",d:"Three tiers, a starry vaulted ceiling and an immense crystal chandelier.",img:"images/hall.webp",map:[590,430],
+  go:[["stage",50,90,"To the Stage"],["lobby",50,78,"To the Lobby"],["royalbox",8,62,"Royal Box"],["top",50,10,"View from Above"],["upperlounge",92,35,"Upper Circle Lounge"]]},
+ stage:{t:"Stage",d:"An empty stage before the show, the curtain already drawn back.",img:"images/stage.webp",map:[592,265],
+  go:[["backstage",50,58,"Backstage"],["hall",50,93,"Back to the Auditorium"]]},
+ backstage:{t:"Backstage",d:"Road cases, ladders, spotlights and costumes waiting for their cue.",img:"images/backstage.webp",map:[468,232],
+  go:[["stage",86,38,"Onto the Stage"],["dressing",30,55,"Dressing Room"],["props",47,50,"Props & Storage"]]},
+ props:{t:"Props & Storage",d:"Masks, armillary spheres, painted backdrops and a signpost to every corner of the theatre.",img:"images/props.webp",map:[715,228],
+  go:[["backstage",16,50,"To Backstage"],["dressing",40,36,"Dressing Rooms"],["costume",62,62,"Costume Wardrobe"],["office",73,52,"Director's Office"]]},
+ dressing:{t:"Dressing Room",d:"Bulb-lit mirrors, roses, and gowns that smell of powder.",img:"images/dressing.webp",map:[851,232],
+  go:[["props",60,45,"To Props"],["backstage",92,70,"To Backstage"],["greenroom",80,62,"Green Room"]]},
+ greenroom:{t:"Green Room",d:"Velvet sofas, champagne and a doorway that opens onto the auditorium.",img:"images/greenroom.webp",map:[1088,232],
+  go:[["hall",87,48,"To the Auditorium"],["dressing",10,45,"Dressing Room"],["stairs",50,88,"To the Corridor"]]},
+ royalbox:{t:"Royal Box",d:"The finest view of the house: velvet, candlelight and crystal.",img:"images/royalbox.webp",map:[969,470],
+  go:[["hall",72,38,"To the Auditorium"],["bar",20,30,"To the Lounge"]]},
+ bar:{t:"Lounge Bar",d:"Emerald armchairs, golden shelves and a glass of wine by candlelight.",img:"images/bar.webp",map:[969,582],
+  go:[["lobby",50,45,"To the Lobby"],["royalbox",22,60,"To the Royal Box"]]},
+ costume:{t:"Costume Wardrobe",d:"Gowns on mannequins, feathered headdresses and a crown waiting on the cutting table.",img:"images/costume.webp",map:[1449,232],
+  go:[["rehearsal",73,45,"Rehearsal Room"],["props",50,88,"Back to Props"]]},
+ rehearsal:{t:"Rehearsal Room",d:"A grand piano, ballet barres, pointe shoes and a wall of mirrors.",img:"images/rehearsal.webp",map:[1227,232],
+  go:[["costume",40,62,"Costume Wardrobe"],["backstage",92,55,"To Backstage"]]},
+ office:{t:"Director's Office",d:"A leather chair, a compass-rose panel and a glass door onto the auditorium.",img:"images/office.webp",map:[592,112],
+  go:[["hall",75,55,"To the Auditorium"],["props",94,45,"To Props"]]},
+ upperlounge:{t:"Upper Circle Lounge",d:"A balcony bar beneath the stars, with a view down into the auditorium.",img:"images/upperlounge.webp",map:[1338,582],
+  go:[["hall",78,55,"To the Auditorium"],["top",55,22,"View from Above"],["stairs",10,78,"Grand Staircase"]]},
+ top:{t:"View from Above",d:"A look from beneath the vault at the rows and the chandelier.",img:"images/top.webp",map:[1338,430],
+  go:[["hall",50,50,"Descend to the Auditorium"],["upperlounge",15,85,"Upper Circle Lounge"]]}
+};
+const START="entrance";
+/* ========================================================================= */
+
+/* Fill the entire screen on first load; preserve proportions and crop overflow. */
+const $=id=>document.getElementById(id);
+const view=$('view'),world=$('world'),img=$('img'),hots=$('hots');
+let cur,iw=16,ih=9,z=1,x=0,y=0,base=1;
+
+function resizeWorld(){
+  const vw=innerWidth,vh=innerHeight;
+  const w=iw*base*z,h=ih*base*z;
+  world.style.width=w+'px';world.style.height=h+'px';
+  return {w,h};
+}
+function layout(){
+  const vw=innerWidth,vh=innerHeight;
+  // Cover the viewport edge-to-edge without stretching or distorting the image.
+  // A small part of the image may be cropped on screens with a different aspect ratio.
+  base=Math.max(vw/iw,vh/ih);
+  const {w,h}=resizeWorld();
+  x=(vw-w)/2;y=(vh-h)/2;
+  clamp();apply();
+}
+/* Keep the image from being dragged past its edges */
+function clamp(){
+  const w=parseFloat(world.style.width),h=parseFloat(world.style.height);
+  x = w <= innerWidth ? (innerWidth-w)/2 : Math.min(0,Math.max(innerWidth-w,x));
+  y = h <= innerHeight ? (innerHeight-h)/2 : Math.min(0,Math.max(innerHeight-h,y));
+}
+function apply(){world.style.transform=`translate(${x}px,${y}px)`}
+
+/* Switch to another room: fade out, load image, rebuild hotspots, fade in */
+function go(id){
+  view.classList.add('out');
+  setTimeout(()=>{
+    cur=id;const r=ROOMS[id];
+    img.onload=()=>{
+      iw=img.naturalWidth;ih=img.naturalHeight;z=1;
+      layout();
+      view.classList.remove('out');
+    };
+    img.src=r.img;
+    $('title').textContent=r.t;$('desc').textContent=r.d;
+    hots.innerHTML=r.go.map(([to,px,py,l])=>`<button class="hs" data-to="${to}" style="left:${px}%;top:${py}%"><i></i><span>${l}</span></button>`).join('');
+    document.querySelectorAll('#menu button').forEach(b=>b.classList.toggle('on',b.dataset.id===id));
+    document.querySelectorAll('.dot').forEach(b=>b.classList.toggle('on',b.dataset.id===id));
+    history.replaceState(null,'','#'+id);
+  },cur?350:0);
+}
+hots.addEventListener('click',e=>{const b=e.target.closest('.hs');if(b&&!moved)go(b.dataset.to)});
+
+/* Mouse drag, one-finger pan and two-finger pinch zoom */
+let drag=false,sx=0,sy=0,ox=0,oy=0,moved=false;
+const activePointers=new Map();
+let pinchStart=0,pinchZoom=1,pinchAnchorX=0,pinchAnchorY=0;
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+view.addEventListener('pointerdown',e=>{
+  activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  try{view.setPointerCapture(e.pointerId)}catch(_){}
+  moved=false;
+  if(activePointers.size===1){drag=true;sx=e.clientX;sy=e.clientY;ox=x;oy=y;view.classList.add('drag')}
+  if(activePointers.size===2){
+    const pts=[...activePointers.values()],mid=midpoint(pts[0],pts[1]);
+    pinchStart=distance(pts[0],pts[1]);pinchZoom=z;
+    const w=parseFloat(world.style.width),h=parseFloat(world.style.height);
+    pinchAnchorX=(mid.x-x)/w;pinchAnchorY=(mid.y-y)/h;drag=false;
+  }
+});
+view.addEventListener('pointermove',e=>{
+  if(!activePointers.has(e.pointerId))return;
+  activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(activePointers.size>=2){
+    const pts=[...activePointers.values()],mid=midpoint(pts[0],pts[1]);
+    const ratio=pinchStart?distance(pts[0],pts[1])/pinchStart:1;
+    z=Math.min(3,Math.max(1,pinchZoom*ratio));
+    const {w,h}=resizeWorld();x=mid.x-pinchAnchorX*w;y=mid.y-pinchAnchorY*h;
+    moved=true;clamp();apply();
+  }else if(drag){
+    const dx=e.clientX-sx,dy=e.clientY-sy;
+    if(Math.abs(dx)+Math.abs(dy)>5)moved=true;
+    x=ox+dx;y=oy+dy;clamp();apply();
+  }
+});
+function endPointer(e){
+  activePointers.delete(e.pointerId);
+  if(activePointers.size===0){drag=false;view.classList.remove('drag');setTimeout(()=>moved=false,80)}
+  else if(activePointers.size===1){
+    const [pt]=[...activePointers.values()];drag=true;sx=pt.x;sy=pt.y;ox=x;oy=y;
+  }
+}
+view.addEventListener('pointerup',endPointer);
+view.addEventListener('pointercancel',endPointer);
+view.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const oldW=parseFloat(world.style.width),oldH=parseFloat(world.style.height);
+  const ax=(e.clientX-x)/oldW,ay=(e.clientY-y)/oldH;
+  z=Math.min(3,Math.max(1,z*(e.deltaY<0?1.1:.9)));
+  const {w,h}=resizeWorld();x=e.clientX-ax*w;y=e.clientY-ay*h;
+  clamp();apply();
+},{passive:false});
+addEventListener('keydown',e=>{
+  const s=60;if(e.key==='ArrowLeft')x+=s;if(e.key==='ArrowRight')x-=s;if(e.key==='ArrowUp')y+=s;if(e.key==='ArrowDown')y-=s;
+  if(e.key==='Escape')$('map').classList.remove('show');clamp();apply();
+});
+addEventListener('resize',layout);
+
+/* Room menu and floor-plan map */
+$('menu').innerHTML=Object.entries(ROOMS).map(([k,r])=>`<button data-id="${k}">${r.t}</button>`).join('');
+$('menu').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.id)};
+$('mapbox').insertAdjacentHTML('beforeend',Object.entries(ROOMS).map(([k,r])=>`<div class="dot" data-id="${k}" style="left:${r.map[0]/15.36}%;top:${r.map[1]/10.24}%"><b>${r.t}</b></div>`).join(''));
+$('mapbox').onclick=e=>{const d=e.target.closest('.dot');if(d){$('map').classList.remove('show');go(d.dataset.id)}};
+$('mapbtn').onclick=()=>$('map').classList.add('show');
+$('close').onclick=()=>$('map').classList.remove('show');
+
+go(ROOMS[location.hash.slice(1)]?location.hash.slice(1):START);
+</script>
+</body>
+</html>
